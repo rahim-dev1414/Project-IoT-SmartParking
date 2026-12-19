@@ -1,0 +1,650 @@
+
+#include <WiFi.h>
+#include <HTTPClient.h>
+#include <Wire.h>
+#include <LiquidCrystal_I2C.h>
+#include <ESP32Servo.h>
+
+// ==========================================
+// WIFI DAN FIREBASE
+// ==========================================
+
+const char* WIFI_SSID = "NAMA_WIFI";
+const char* WIFI_PASSWORD = "PASSWORD_WIFI";
+
+const char* FIREBASE_URL =
+  "https://smartparking-39aaf-default-rtdb.firebaseio.com";
+
+// ==========================================
+// PIN ESP32
+// ==========================================
+
+// SENSOR MASUK
+#define TRIG_MASUK 5
+#define ECHO_MASUK 18
+
+// SENSOR KELUAR
+#define TRIG_KELUAR 17
+#define ECHO_KELUAR 19
+
+// SERVO
+#define SERVO_PIN 23
+
+// LCD I2C
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+
+// SERVO
+Servo palang;
+
+// ==========================================
+// PENGATURAN PARKIR
+// ==========================================
+
+const int totalSlot = 4;
+
+volatile int slotTersedia = 4;
+
+const int batasJarak = 10;
+
+const int posisiTutup = 100;
+const int posisiBuka = 0;
+
+// ==========================================
+// STATUS SISTEM
+// ==========================================
+
+// 0 = STANDBY
+// 1 = MASUK
+// 2 = KELUAR
+
+volatile int statusSistem = 0;
+
+volatile bool palangTerbuka = false;
+
+unsigned long waktuKosong = 0;
+
+// WAKTU TUNGGU PENUTUPAN
+const unsigned long waktuTunggu = 700;
+
+// ==========================================
+// FIREBASE
+// ==========================================
+
+// Update berkala
+const unsigned long intervalFirebase = 500;
+
+// Penanda perubahan data
+volatile uint32_t firebaseVersion = 1;
+
+// ==========================================
+// FUNGSI MEMINTA UPDATE FIREBASE
+// ==========================================
+
+void mintaUpdateFirebase() {
+  firebaseVersion++;
+}
+
+// ==========================================
+// MEMBACA JARAK SENSOR
+// ==========================================
+
+float bacaJarak(int trigPin, int echoPin) {
+
+  digitalWrite(trigPin, LOW);
+  delayMicroseconds(2);
+
+  digitalWrite(trigPin, HIGH);
+  delayMicroseconds(10);
+
+  digitalWrite(trigPin, LOW);
+
+  long durasi = pulseIn(echoPin, HIGH, 12000);
+
+  if (durasi == 0) {
+    return 999;
+  }
+
+  return durasi * 0.0343 / 2;
+}
+
+// ==========================================
+// STATUS PROSES PARKIR
+// ==========================================
+
+String prosesParkir() {
+
+  if (statusSistem == 1) {
+    return "MASUK";
+  }
+
+  if (statusSistem == 2) {
+    return "KELUAR";
+  }
+
+  return "STANDBY";
+}
+
+// ==========================================
+// KONEKSI WIFI
+// ==========================================
+
+void koneksiWiFi() {
+
+  if (WiFi.status() == WL_CONNECTED) {
+    return;
+  }
+
+  Serial.println("MENGHUBUNGKAN WIFI...");
+
+  WiFi.disconnect();
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+
+  unsigned long mulai = millis();
+
+  while (WiFi.status() != WL_CONNECTED &&
+         millis() - mulai < 10000) {
+
+    vTaskDelay(pdMS_TO_TICKS(250));
+
+    Serial.print(".");
+  }
+
+  if (WiFi.status() == WL_CONNECTED) {
+
+    Serial.println();
+    Serial.println("WIFI TERHUBUNG");
+
+    Serial.print("IP ESP32: ");
+    Serial.println(WiFi.localIP());
+
+  } else {
+
+    Serial.println();
+    Serial.println("WIFI GAGAL");
+  }
+}
+
+// ==========================================
+// KIRIM DATA FIREBASE
+// ==========================================
+
+bool kirimFirebase() {
+
+  if (WiFi.status() != WL_CONNECTED) {
+    return false;
+  }
+
+  HTTPClient http;
+
+  String url = String(FIREBASE_URL) + "/parking.json";
+
+  // AMBIL DATA TERBARU
+  int available = slotTersedia;
+  int used = totalSlot - available;
+  int status = statusSistem;
+  bool gate = palangTerbuka;
+
+  String gateStatus =
+    gate ? "OPEN" : "CLOSED";
+
+  String proses = "STANDBY";
+
+  if (status == 1) {
+    proses = "MASUK";
+  }
+
+  else if (status == 2) {
+    proses = "KELUAR";
+  }
+
+  String sensorMasuk =
+    status == 2 ? "LOCKED" : "ACTIVE";
+
+  String sensorKeluar =
+    status == 1 ? "LOCKED" : "ACTIVE";
+
+  // MEMBUAT JSON
+  String json = "{";
+
+  json += "\"available\":" + String(available) + ",";
+  json += "\"used\":" + String(used) + ",";
+  json += "\"totalSlots\":" + String(totalSlot) + ",";
+
+  json += "\"gate\":\"" + gateStatus + "\",";
+  json += "\"process\":\"" + proses + "\",";
+
+  json += "\"entrySensor\":\"" + sensorMasuk + "\",";
+  json += "\"exitSensor\":\"" + sensorKeluar + "\",";
+
+  json += "\"updated\":" + String(millis());
+
+  json += "}";
+
+  // KONEKSI HTTP
+  http.setConnectTimeout(1000);
+  http.setTimeout(1000);
+  http.setReuse(false);
+
+  if (!http.begin(url)) {
+    Serial.println("HTTP BEGIN GAGAL");
+    return false;
+  }
+
+  http.addHeader("Content-Type", "application/json");
+
+  int kode = http.PUT(json);
+
+  Serial.println("========================");
+  Serial.println("UPDATE FIREBASE");
+  Serial.println(json);
+
+  bool berhasil = false;
+
+  if (kode >= 200 && kode < 300) {
+
+    Serial.println("FIREBASE BERHASIL");
+
+    berhasil = true;
+
+  } else {
+
+    Serial.print("FIREBASE ERROR: ");
+    Serial.println(kode);
+
+    if (kode < 0) {
+      Serial.println(http.errorToString(kode));
+    }
+  }
+
+  Serial.println("========================");
+
+  http.end();
+
+  return berhasil;
+}
+
+// ==========================================
+// TASK FIREBASE - CORE 0
+// ==========================================
+
+void tugasFirebase(void *parameter) {
+
+  uint32_t versiTerkirim = 0;
+
+  unsigned long waktuKirimTerakhir = 0;
+
+  for (;;) {
+
+    // CEK WIFI
+    if (WiFi.status() != WL_CONNECTED) {
+
+      koneksiWiFi();
+
+    }
+
+    if (WiFi.status() == WL_CONNECTED) {
+
+      uint32_t versiSekarang = firebaseVersion;
+
+      bool adaPerubahan =
+        versiSekarang != versiTerkirim;
+
+      bool waktuUpdate =
+        millis() - waktuKirimTerakhir >= intervalFirebase;
+
+      // KIRIM LANGSUNG JIKA ADA PERUBAHAN
+      // ATAU SUDAH 500 MS
+
+      if (adaPerubahan || waktuUpdate) {
+
+        waktuKirimTerakhir = millis();
+
+        bool berhasil = kirimFirebase();
+
+        if (berhasil) {
+
+          versiTerkirim = versiSekarang;
+
+        }
+      }
+    }
+
+    vTaskDelay(pdMS_TO_TICKS(50));
+  }
+}
+
+// ==========================================
+// TAMPILAN LCD
+// ==========================================
+
+void tampilLCD() {
+
+  lcd.clear();
+
+  lcd.setCursor(0, 0);
+
+  lcd.print("SLOT: ");
+  lcd.print(slotTersedia);
+  lcd.print("/");
+  lcd.print(totalSlot);
+
+  lcd.setCursor(0, 1);
+
+  if (palangTerbuka) {
+
+    lcd.print("GATE: OPEN");
+
+  } else {
+
+    lcd.print("GATE: CLOSED");
+
+  }
+}
+
+// ==========================================
+// BUKA PALANG
+// ==========================================
+
+void bukaPalang() {
+
+  palang.write(posisiBuka);
+
+  palangTerbuka = true;
+
+  Serial.println("GATE OPEN");
+
+  tampilLCD();
+
+  mintaUpdateFirebase();
+}
+
+// ==========================================
+// TUTUP PALANG
+// ==========================================
+
+void tutupPalang() {
+
+  palang.write(posisiTutup);
+
+  palangTerbuka = false;
+
+  Serial.println("GATE CLOSED");
+
+  tampilLCD();
+
+  mintaUpdateFirebase();
+}
+
+// ==========================================
+// SETUP
+// ==========================================
+
+void setup() {
+
+  Serial.begin(115200);
+
+  // SENSOR MASUK
+  pinMode(TRIG_MASUK, OUTPUT);
+  pinMode(ECHO_MASUK, INPUT);
+
+  digitalWrite(TRIG_MASUK, LOW);
+
+  // SENSOR KELUAR
+  pinMode(TRIG_KELUAR, OUTPUT);
+  pinMode(ECHO_KELUAR, INPUT);
+
+  digitalWrite(TRIG_KELUAR, LOW);
+
+  // LCD
+  Wire.begin(21, 22);
+
+  lcd.init();
+  lcd.backlight();
+
+  lcd.clear();
+
+  lcd.setCursor(0, 0);
+  lcd.print("SMART PARKING");
+
+  lcd.setCursor(0, 1);
+  lcd.print("INITIALIZING...");
+
+  // SERVO
+  ESP32PWM::allocateTimer(0);
+
+  palang.setPeriodHertz(50);
+
+  palang.attach(SERVO_PIN, 500, 2400);
+
+  palang.write(posisiTutup);
+
+  palangTerbuka = false;
+
+  delay(500);
+
+  // WIFI
+  WiFi.mode(WIFI_STA);
+
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+
+  lcd.clear();
+
+  lcd.setCursor(0, 0);
+  lcd.print("SMART PARKING");
+
+  lcd.setCursor(0, 1);
+  lcd.print("CONNECT WIFI");
+
+  // ========================================
+  // MEMBUAT TASK FIREBASE PADA CORE 0
+  // ========================================
+
+  xTaskCreatePinnedToCore(
+    tugasFirebase,
+    "FirebaseTask",
+    8192,
+    NULL,
+    1,
+    NULL,
+    0
+  );
+
+  tampilLCD();
+
+  Serial.println("========================");
+  Serial.println("SMART PARKING AKTIF");
+  Serial.println("KAPASITAS: 4 SLOT");
+  Serial.println("SENSOR MASUK: AKTIF");
+  Serial.println("SENSOR KELUAR: AKTIF");
+  Serial.println("FIREBASE: AKTIF");
+  Serial.println("========================");
+
+  mintaUpdateFirebase();
+}
+
+// ==========================================
+// LOOP UTAMA - CORE 1
+// ==========================================
+
+void loop() {
+
+  // ========================================
+  // STANDBY - KEDUA SENSOR AKTIF
+  // ========================================
+
+  if (statusSistem == 0) {
+
+    float jarakMasuk =
+      bacaJarak(TRIG_MASUK, ECHO_MASUK);
+
+    delay(30);
+
+    float jarakKeluar =
+      bacaJarak(TRIG_KELUAR, ECHO_KELUAR);
+
+    Serial.print("MASUK: ");
+    Serial.print(jarakMasuk);
+
+    Serial.print(" cm | KELUAR: ");
+    Serial.print(jarakKeluar);
+
+    Serial.println(" cm");
+
+    // ======================================
+    // KENDARAAN MASUK
+    // ======================================
+
+    if (jarakMasuk <= batasJarak) {
+
+      if (slotTersedia > 0) {
+
+        Serial.println("KENDARAAN MASUK");
+        Serial.println("SENSOR KELUAR LOCKED");
+
+        statusSistem = 1;
+
+        // KURANGI SLOT
+        slotTersedia--;
+
+        // BUKA PALANG
+        bukaPalang();
+
+        waktuKosong = 0;
+
+      } else {
+
+        Serial.println("PARKIRAN PENUH");
+
+        lcd.clear();
+
+        lcd.setCursor(0, 0);
+        lcd.print("PARKING FULL!");
+
+        lcd.setCursor(0, 1);
+        lcd.print("GATE: CLOSED");
+
+        delay(500);
+
+        tampilLCD();
+      }
+    }
+
+    // ======================================
+    // KENDARAAN KELUAR
+    // ======================================
+
+    else if (jarakKeluar <= batasJarak) {
+
+      if (slotTersedia < totalSlot) {
+
+        Serial.println("KENDARAAN KELUAR");
+        Serial.println("SENSOR MASUK LOCKED");
+
+        statusSistem = 2;
+
+        // TAMBAH SLOT
+        slotTersedia++;
+
+        // BUKA PALANG
+        bukaPalang();
+
+        waktuKosong = 0;
+
+      } else {
+
+        Serial.println("PARKIRAN KOSONG");
+
+        lcd.clear();
+
+        lcd.setCursor(0, 0);
+        lcd.print("PARKIR EMPTY");
+
+        lcd.setCursor(0, 1);
+        lcd.print("GATE: CLOSED");
+
+        delay(500);
+
+        tampilLCD();
+      }
+    }
+  }
+
+  // ========================================
+  // PROSES KENDARAAN MASUK
+  // ========================================
+
+  else if (statusSistem == 1) {
+
+    float jarakMasuk =
+      bacaJarak(TRIG_MASUK, ECHO_MASUK);
+
+    if (jarakMasuk > batasJarak) {
+
+      if (waktuKosong == 0) {
+
+        waktuKosong = millis();
+
+      }
+
+      if (millis() - waktuKosong >= waktuTunggu) {
+
+        Serial.println("KENDARAAN MASUK SELESAI");
+
+        statusSistem = 0;
+
+        tutupPalang();
+
+        Serial.println("SENSOR KELUAR AKTIF");
+
+        waktuKosong = 0;
+
+      }
+
+    } else {
+
+      waktuKosong = 0;
+
+    }
+  }
+
+  // ========================================
+  // PROSES KENDARAAN KELUAR
+  // ========================================
+
+  else if (statusSistem == 2) {
+
+    float jarakKeluar =
+      bacaJarak(TRIG_KELUAR, ECHO_KELUAR);
+
+    if (jarakKeluar > batasJarak) {
+
+      if (waktuKosong == 0) {
+
+        waktuKosong = millis();
+
+      }
+
+      if (millis() - waktuKosong >= waktuTunggu) {
+
+        Serial.println("KENDARAAN KELUAR SELESAI");
+
+        statusSistem = 0;
+
+        tutupPalang();
+
+        Serial.println("SENSOR MASUK AKTIF");
+
+        waktuKosong = 0;
+
+      }
+
+    } else {
+
+      waktuKosong = 0;
+
+    }
+  }
+
+  // LOOP SENSOR
+  delay(10);
+}

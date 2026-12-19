@@ -1,0 +1,400 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SmartParking | Monitoring</title>
+
+<link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+<aside class="sidebar">
+  <div class="sidebar-brand">
+    <div class="sidebar-logo"><img src="Logo2.jpeg" alt="Logo Smart Parking"></div>
+    <div><h2>SmartParking</h2><small>IoT Management</small></div>
+  </div>
+  <nav class="sidebar-nav" aria-label="Navigasi utama">
+    <a class="active" href="#overview"><span>▦</span> Dashboard</a>
+    <a href="#parking-lot"><span>▤</span> Area Parkir</a>
+    <a href="#device-monitoring"><span>⌁</span> Monitoring Perangkat</a>
+  </nav>
+  <div class="sidebar-bottom"><strong>SMART PARKING IoT</strong><small>ESP32 · Firebase Realtime Database</small></div>
+</aside>
+<main class="wrap">
+
+<header class="header">
+  <div class="header-left">
+    <button class="sidebar-toggle" id="sidebarToggle" type="button" aria-label="Sembunyikan sidebar" aria-expanded="true" title="Sembunyikan / tampilkan menu">
+      <span></span><span></span><span></span>
+    </button>
+  <div class="brand">
+    <div class="logo">
+  <img src="Logo2.jpeg" alt="SmartParking Logo">
+</div>
+    <div>
+      <h1>SMART PARKING</h1>
+      <p>PARKING MANAGEMENT SYSTEM</p>
+    </div>
+  </div>
+  </div>
+
+  <div id="connection" class="pill offline">
+    ● MENGHUBUNGKAN
+  </div>
+</header>
+
+<section class="welcome">
+  <div><span class="welcome-kicker">SMART PARKING SYSTEM</span><h2>Selamat Datang di Dashboard</h2><p>Pantau ketersediaan slot parkir dan kondisi perangkat secara realtime.</p></div>
+  <div class="welcome-visual" aria-hidden="true">
+    <svg class="hero-car" viewBox="0 0 340 180" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Ilustrasi mobil modern">
+      <defs>
+        <linearGradient id="carBody" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#ffffff"/>
+          <stop offset=".58" stop-color="#dceeff"/>
+          <stop offset="1" stop-color="#9fc9ee"/>
+        </linearGradient>
+        <linearGradient id="carGlass" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#8bc8f4"/>
+          <stop offset="1" stop-color="#245b91"/>
+        </linearGradient>
+        <linearGradient id="carWheel" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#456b91"/>
+          <stop offset="1" stop-color="#102747"/>
+        </linearGradient>
+      </defs>
+      <ellipse cx="174" cy="150" rx="132" ry="12" fill="#061f3c" opacity=".25"/>
+      <path d="M38 112 48 91c4-9 12-15 23-18l43-10 28-30c7-8 17-12 28-12h47c14 0 26 7 33 18l20 32 23 9c10 4 17 13 17 24v13c0 9-7 16-16 16H53c-11 0-19-8-19-18v-1c0-1 1-2 4-2Z" fill="url(#carBody)" stroke="#eaf5ff" stroke-width="2"/>
+      <path d="m85 79 36-8 27-29c6-6 13-9 22-9h14v42L85 79Z" fill="url(#carGlass)" stroke="#d8edff" stroke-width="2"/>
+      <path d="M194 33h22c11 0 20 5 26 14l18 28-66 1V33Z" fill="url(#carGlass)" stroke="#d8edff" stroke-width="2"/>
+      <path d="m184 34 1 43" stroke="#d8edff" stroke-width="3"/>
+      <path d="m48 105 19-3 9 12H43l5-9Zm247-12 13 7c4 2 6 6 6 10v4h-24l5-21Z" fill="#75b8ed"/>
+      <path d="M83 117h169" stroke="#7eaed6" stroke-width="3" stroke-linecap="round" opacity=".75"/>
+      <path d="M111 91h55m-45 7h42" stroke="#6ea8d9" stroke-width="2" stroke-linecap="round" opacity=".55"/>
+      <rect x="42" y="99" width="13" height="6" rx="3" fill="#fff4cf"/>
+      <rect x="302" y="101" width="10" height="6" rx="3" fill="#ff9b9b"/>
+      <circle cx="99" cy="120" r="24" fill="url(#carWheel)"/><circle cx="99" cy="120" r="13" fill="#d7e9f8"/><circle cx="99" cy="120" r="5" fill="#7fa7c9"/>
+      <circle cx="257" cy="120" r="24" fill="url(#carWheel)"/><circle cx="257" cy="120" r="13" fill="#d7e9f8"/><circle cx="257" cy="120" r="5" fill="#7fa7c9"/>
+      <path d="M67 116h9m177 0h10" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".8"/>
+    </svg>
+    <span class="hero-visual-caption">PARKING<br><b>MADE EASY</b></span>
+  </div>
+</section>
+
+<div class="section-title" id="overview">RINGKASAN AREA PARKIR</div>
+
+<section class="grid">
+
+  <div class="card">
+    <div class="label">Slot tersedia</div>
+    <div class="num good" id="available">—</div>
+    <div class="hint">Ruang parkir kosong</div>
+  </div>
+
+  <div class="card">
+    <div class="label">Slot terpakai</div>
+    <div class="num" id="used">—</div>
+    <div class="hint">Kendaraan terparkir</div>
+  </div>
+
+  <div class="card">
+    <div class="label">Gate status</div>
+    <div class="num blue gate-value" id="gate">—</div>
+    <div class="hint">Palang parkir</div>
+  </div>
+
+  <div class="card">
+    <div class="label">Kapasitas</div>
+    <div class="num" id="capacity">4</div>
+    <div class="hint">Total slot parkir</div>
+  </div>
+
+</section>
+
+<section class="layout">
+
+  <div class="card" id="parking-lot">
+    <h2>Visualisasi Area Parkir</h2>
+
+    <div class="slots" id="slots"></div>
+
+    <div class="bar">
+      <div id="usagebar"></div>
+    </div>
+
+    <div class="hint" id="usagecaption"
+         style="margin-top:10px">
+      Menunggu data Firebase
+    </div>
+  </div>
+
+  <div class="card" id="device-monitoring">
+    <h2>Status Perangkat IoT</h2>
+
+    <div class="row">
+      <span>Sensor masuk</span>
+      <b id="entry" class="state">—</b>
+    </div>
+
+    <div class="row">
+      <span>Sensor keluar</span>
+      <b id="exit" class="state">—</b>
+    </div>
+
+    <div class="row">
+      <span>Proses</span>
+      <b id="process" class="state">—</b>
+    </div>
+
+    <div class="row">
+      <span>Terakhir diperbarui</span>
+      <b id="updated" class="state">—</b>
+    </div>
+  </div>
+
+</section>
+
+<div id="error" class="error"></div>
+
+<div class="foot">
+  SMARTPARKING · IOT MONITORING SYSTEM
+</div>
+
+</main>
+
+<script>
+
+// Sidebar desktop/laptop: disembunyikan sepenuhnya, lalu konten melebar.
+const sidebarToggle = document.getElementById("sidebarToggle");
+const desktopView = window.matchMedia("(min-width: 721px)");
+const savedSidebarState = localStorage.getItem("smartparking-sidebar-hidden");
+const oldSidebarState = localStorage.getItem("smartparking-sidebar-collapsed");
+const shouldHideSidebar = savedSidebarState === "true" ||
+  (savedSidebarState === null && oldSidebarState === "true");
+
+function updateSidebarButton(isHidden) {
+  if (!sidebarToggle) return;
+  sidebarToggle.setAttribute("aria-expanded", String(!isHidden));
+  sidebarToggle.setAttribute("aria-label", isHidden ? "Tampilkan sidebar" : "Sembunyikan sidebar");
+  sidebarToggle.title = isHidden ? "Tampilkan menu" : "Sembunyikan menu";
+}
+
+if (desktopView.matches && shouldHideSidebar) {
+  document.body.classList.add("sidebar-hidden");
+  updateSidebarButton(true);
+} else {
+  updateSidebarButton(false);
+}
+
+sidebarToggle?.addEventListener("click", () => {
+  if (!desktopView.matches) return;
+  const isHidden = document.body.classList.toggle("sidebar-hidden");
+  localStorage.setItem("smartparking-sidebar-hidden", String(isHidden));
+  updateSidebarButton(isHidden);
+});
+
+// Saat ukuran layar berubah ke HP, pastikan sidebar kembali pada tata letak mobile.
+desktopView.addEventListener?.("change", (event) => {
+  if (!event.matches) {
+    document.body.classList.remove("sidebar-hidden");
+    updateSidebarButton(false);
+  } else {
+    const hidden = localStorage.getItem("smartparking-sidebar-hidden") === "true";
+    document.body.classList.toggle("sidebar-hidden", hidden);
+    updateSidebarButton(hidden);
+  }
+});
+
+// FIREBASE DATABASE
+const DATABASE_URL =
+"https://smartparking-39aaf-default-rtdb.firebaseio.com";
+
+const DATA_PATH = "/parking.json";
+const POLL_MS = 1500;
+
+function setText(id,value) {
+  document.getElementById(id).textContent = value;
+}
+
+function setState(id,value,goodValues=[]) {
+  const el = document.getElementById(id);
+
+  el.textContent = value;
+
+  // Pertahankan class khusus Gate agar ukuran dan posisi OPEN/CLOSED
+  // tidak hilang saat data Firebase diperbarui.
+  const baseClass = id === "gate" ? "state gate-value" : "state";
+  el.className = baseClass + " " +
+    (goodValues.includes(value)
+      ? "good"
+      : ["LOCKED", "CLOSED"].includes(value)
+        ? "warn"
+        : "blue");
+}
+
+function render(data) {
+
+  const total = Math.max(
+    1,
+    Number(data.totalSlots ?? 4)
+  );
+
+  const available = Math.max(
+    0,
+    Math.min(total,Number(data.available ?? 0))
+  );
+
+  const used = Math.max(0,total-available);
+
+  setText("available",available);
+  setText("used",used);
+  setText("capacity",total);
+
+  setState(
+    "gate",
+    String(data.gate ?? "UNKNOWN").toUpperCase(),
+    ["OPEN"]
+  );
+
+  setState(
+    "entry",
+    String(data.entrySensor ?? "UNKNOWN").toUpperCase(),
+    ["ACTIVE"]
+  );
+
+  setState(
+    "exit",
+    String(data.exitSensor ?? "UNKNOWN").toUpperCase(),
+    ["ACTIVE"]
+  );
+
+  setState(
+    "process",
+    String(data.process ?? "UNKNOWN").toUpperCase(),
+    ["STANDBY"]
+  );
+
+  setText(
+    "updated",
+    new Date().toLocaleTimeString("id-ID")
+  );
+
+  const pct = used / total * 100;
+
+  document.getElementById("usagebar")
+    .style.width = pct + "%";
+
+  setText(
+    "usagecaption",
+    `${used} dari ${total} slot terpakai (${Math.round(pct)}%)`
+  );
+
+  const slots = document.getElementById("slots");
+
+  // Update hanya ketika jumlah slot berubah
+  const signature = `${total}-${used}`;
+
+  if (slots.dataset.signature !== signature) {
+
+    slots.dataset.signature = signature;
+    slots.replaceChildren();
+
+    for (let i=0;i<total;i++) {
+
+      const occupied = i < used;
+
+      const div = document.createElement("div");
+
+      div.className = "slot" +
+        (occupied ? " used" : "");
+
+      const symbol = document.createElement("div");
+      symbol.className = "slot-symbol";
+      symbol.setAttribute("aria-hidden", "true");
+      symbol.innerHTML = occupied
+        ? `<svg viewBox="0 0 48 48" role="presentation"><path d="M10 27.5 13.6 16a4 4 0 0 1 3.8-2.8h13.2a4 4 0 0 1 3.8 2.8L38 27.5v10a2.5 2.5 0 0 1-2.5 2.5h-2a2.5 2.5 0 0 1-2.5-2.5V36H17v1.5a2.5 2.5 0 0 1-2.5 2.5h-2a2.5 2.5 0 0 1-2.5-2.5z"/><path class="car-window" d="m15.8 24 2.2-7h12l2.2 7z"/><path class="car-detail" d="M13 29h4m14 0h4"/></svg>`
+        : `<svg viewBox="0 0 48 48" role="presentation"><rect x="7" y="7" width="34" height="34" rx="10"/><path class="parking-letter" d="M21 34V14h8a7 7 0 0 1 0 14h-8"/></svg>`;
+
+      const label = document.createElement("b");
+      label.className = "slot-label";
+      label.textContent = `SLOT ${String(i+1).padStart(2,"0")}`;
+
+      const status = document.createElement("small");
+      status.className = "slot-status";
+      status.textContent = occupied ? "TERISI" : "KOSONG";
+
+      div.append(symbol,label,status);
+      slots.append(div);
+    }
+  }
+}
+
+// FIREBASE REFRESH
+async function refresh() {
+
+  const conn = document.getElementById("connection");
+  const err = document.getElementById("error");
+
+  try {
+
+    const url = DATABASE_URL.replace(/\/+$/,"") +
+      DATA_PATH;
+
+    const res = await fetch(url,{
+      cache:"no-store"
+    });
+
+    if (!res.ok) {
+      throw new Error(
+        `Firebase HTTP ${res.status}. Periksa Rules dan URL database.`
+      );
+    }
+
+    const data = await res.json();
+
+    if (!data) {
+      throw new Error(
+        "Data /parking masih kosong. Pastikan ESP32 sudah mengirim data."
+      );
+    }
+
+    render(data);
+
+    conn.textContent = "● ONLINE";
+    conn.className = "pill online";
+
+    err.style.display = "none";
+
+  } catch(e) {
+
+    conn.textContent = "● OFFLINE";
+    conn.className = "pill offline";
+
+    err.textContent = e.message;
+    err.style.display = "block";
+  }
+}
+
+// Hindari request yang saling bertumpuk
+let refreshing = false;
+
+async function safeRefresh() {
+
+  if (refreshing) return;
+
+  refreshing = true;
+
+  try {
+    await refresh();
+  } finally {
+    refreshing = false;
+  }
+}
+
+safeRefresh();
+setInterval(safeRefresh,POLL_MS);
+
+</script>
+</body>
+</html>
